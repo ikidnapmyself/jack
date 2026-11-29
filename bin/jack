@@ -173,6 +173,7 @@ main() {
     case "$theme" in ''|core|*[!a-z]*) die_usage "usage: jack __pick <theme> <action>" ;; esac
     case "$action" in ''|*[!a-z_-]*) die_usage "usage: jack __pick <theme> <action>" ;; esac
     [ -f "$JACK_ROOT/lib/$theme.sh" ] || die_usage "unknown theme: $theme"
+    # shellcheck source=/dev/null
     . "$JACK_ROOT/lib/$theme.sh"
     fn="_${theme}_pick_$(printf %s "$action" | tr - _)"
     declare -F "$fn" >/dev/null || die_usage "no picker for: $theme $action"
