@@ -17,13 +17,13 @@ jobs:
       - name: Install tools
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get update && sudo apt-get install -y bats shellcheck
+            sudo apt-get update && sudo apt-get install -y bats shellcheck jq
           else
-            brew install bats-core shellcheck
+            brew install bats-core shellcheck jq
           fi
       - name: Shellcheck
         run: |
           shellcheck -S warning -s bash -x -e SC2034,SC2148 bin/jack lib/*.sh
-          shellcheck -S warning -s sh install.sh
+          shellcheck -S warning -s sh install.sh scripts/release-notes.sh
       - name: Bats
         run: bats tests

@@ -97,3 +97,12 @@ write_meminfo() {
   run "$JACK" mem swap now
   [ "$status" -eq 2 ]
 }
+
+@test "swap emits kv blocks with a verdict tone in json mode" {
+  JACK_UNAME=Linux JACK_FORMAT=json run "$JACK" mem swap
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | jq -sc 'map(select(.block=="kv")) | map(.label)')" = '["Swap","RAM","Verdict"]' ]
+  [ "$(printf '%s\n' "$output" | jq -sc 'map(select(.label=="Verdict")) | .[0].tone')" = '"warn"' ]
+  [ "$(printf '%s\n' "$output" | jq -sc 'map(select(.block=="table")) | .[0].columns')" = '["SWAP","PID","COMMAND"]' ]
+  [ "$(printf '%s\n' "$output" | jq -sc 'map(select(.block=="row")) | .[0].cells')" = '["2M","101","big"]' ]
+}

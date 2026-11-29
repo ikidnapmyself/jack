@@ -1,4 +1,4 @@
-if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${JACK_FORMAT:-}" != json ]; then
   RED=$'\033[31m'
   GREEN=$'\033[32m'
   YELLOW=$'\033[33m'
@@ -45,6 +45,7 @@ jack_sha256() {
 }
 
 jack_tuin_load() {
+  [ -z "${JACK_NO_TUIN:-}" ] || return 0
   [ "$(jack_tuin_state)" = on ] && [ -f "$JACK_TUIN_FILE" ] || return 0
   if [ "$JACK_TUIN_FILE" != "$JACK_TUIN_DEFAULT_FILE" ]; then
     if [ "$(id -u)" = 0 ]; then
@@ -205,6 +206,148 @@ jack_print_actions() {
   for act in $(jack_actions "$1"); do
     printf '  %-18s %s\n' "$(printf %s "$act" | tr _ -)" "$(jack_meta "$1" DOC "$act")"
   done
+}
+
+_jack_json_str() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  s="${s//$'\t'/\\t}"
+  printf '"%s"' "$s"
+}
+
+jack_json() {
+  [ "${JACK_FORMAT:-}" = json ]
+}
+
+_jack_block() {
+  local type="$1" key="$2" val="$3"
+  printf '{"block":"%s","%s":%s}\n' "$type" "$key" "$(_jack_json_str "$val")"
+}
+
+jack_heading() {
+  if jack_json; then _jack_block heading text "$1"; else printf '%s\n' "$1"; fi
+}
+
+jack_note() {
+  if jack_json; then _jack_block note text "$1"; else printf '%s\n' "$1"; fi
+}
+
+jack_para() {
+  if jack_json; then
+    [ -z "$2" ] || _jack_block text text "$2"
+  else
+    printf '%s\n' "$2" | fold -s -w 76 | sed "s/^/$1/"
+  fi
+}
+
+jack_gap() {
+  jack_json || echo
+}
+
+jack_kv() {
+  local label="${1%%:*}" width="${1#*:}" value="$2" tone="${3:-}" color=""
+  if jack_json; then
+    printf '{"block":"kv","label":%s,"value":%s,"tone":%s}\n' \
+      "$(_jack_json_str "$label")" "$(_jack_json_str "$value")" "$(_jack_json_str "$tone")"
+    return
+  fi
+  case "$tone" in
+    ok) color="$GREEN" ;;
+    warn) color="$YELLOW" ;;
+    bad) color="$RED" ;;
+  esac
+  printf "%-${width}s %s\n" "$label" "${color:+$color}$value${color:+$RESET}"
+}
+
+JACK_TABLE_WIDTHS=""
+
+jack_table() {
+  local spec names="" sep="" header=()
+  JACK_TABLE_WIDTHS=""
+  for spec in "$@"; do
+    case "$spec" in
+      *:*) JACK_TABLE_WIDTHS="$JACK_TABLE_WIDTHS ${spec#*:}"; header+=("${spec%%:*}") ;;
+      *) JACK_TABLE_WIDTHS="$JACK_TABLE_WIDTHS -"; header+=("$spec") ;;
+    esac
+    names="$names$sep$(_jack_json_str "${spec%%:*}")"
+    sep=,
+  done
+  if jack_json; then
+    printf '{"block":"table","columns":[%s]}\n' "$names"
+  else
+    _jack_text_row "${header[@]}"
+  fi
+}
+
+_jack_text_row() {
+  local w i=0 out=""
+  local -a widths
+  read -r -a widths <<< "$JACK_TABLE_WIDTHS"
+  for w in "$@"; do
+    if [ "${widths[$i]:--}" = - ]; then
+      out="$out$w"
+    else
+      out="$out$(printf "%-${widths[$i]}s " "$w")"
+    fi
+    i=$((i + 1))
+  done
+  printf '%s\n' "$out"
+}
+
+jack_row() {
+  local cell cells="" sep=""
+  if jack_json; then
+    for cell in "$@"; do
+      cells="$cells$sep$(_jack_json_str "$cell")"
+      sep=,
+    done
+    printf '{"block":"row","cells":[%s]}\n' "$cells"
+  else
+    _jack_text_row "$@"
+  fi
+}
+
+_jack_json_args() {
+  local usage="$1" tok sep="" confirm=false
+  printf '"args":['
+  set -f
+  for tok in $usage; do
+    case "$tok" in
+      '[-y]') confirm=true ;;
+      '[--'*']') tok="${tok#[}"; printf '%s{"name":%s,"kind":"flag","required":false}' "$sep" "$(_jack_json_str "${tok%]}")"; sep=, ;;
+      '<'*'>') tok="${tok#<}"; printf '%s{"name":%s,"kind":"value","required":true}' "$sep" "$(_jack_json_str "${tok%>}")"; sep=, ;;
+      '['*']') tok="${tok#[}"; printf '%s{"name":%s,"kind":"value","required":false}' "$sep" "$(_jack_json_str "${tok%]}")"; sep=, ;;
+    esac
+  done
+  set +f
+  printf '],"confirm":%s' "$confirm"
+}
+
+jack_json_meta() {
+  local theme act tsep="" asep
+  printf '{"version":%s,"themes":[' "$(_jack_json_str "$JACK_VERSION")"
+  for theme in $(jack_visible_themes); do
+    printf '%s{"name":%s,"desc":%s,"about":%s,"actions":[' "$tsep" \
+      "$(_jack_json_str "$theme")" \
+      "$(_jack_json_str "$(jack_desc "$theme")")" \
+      "$(_jack_json_str "$(jack_about "$theme")")"
+    asep=""
+    for act in $(jack_actions "$theme"); do
+      printf '%s{"name":%s,"doc":%s,"info":%s,"usage":%s,"picker":%s,' "$asep" \
+        "$(_jack_json_str "$(printf %s "$act" | tr _ -)")" \
+        "$(_jack_json_str "$(jack_meta "$theme" DOC "$act")")" \
+        "$(_jack_json_str "$(jack_meta "$theme" INFO "$act")")" \
+        "$(_jack_json_str "$(jack_meta "$theme" USAGE "$act")")" \
+        "$(grep -q "^_${theme}_pick_${act}()" "$JACK_ROOT/lib/$theme.sh" && echo true || echo false)"
+      _jack_json_args "$(jack_meta "$theme" USAGE "$act")"
+      printf '}'
+      asep=,
+    done
+    printf ']}'
+    tsep=,
+  done
+  printf ']}\n'
 }
 
 _jack_candidate() {
