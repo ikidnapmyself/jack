@@ -86,6 +86,7 @@ jack port list [port]
 jack port kill <port> [-y]
 jack clean list         # which cleanups can run on this machine
 jack clean pip          # purge one cache
+jack clean playwright   # delete downloaded test browsers, also cypress, puppeteer
 jack clean all [-y]     # run every available cleanup
 jack cron list [count]  # crontab jobs with next run times
 jack cron logs [n] [lines] # job log files, or one job's log
@@ -122,9 +123,22 @@ Run bare `jack` in a terminal and it offers once to enable [tuin](https://github
 
 Create `lib/<theme>.sh` with a `JACK_DESC="..."` line and functions named `<theme>_<action>`. Prefix helpers with `_<theme>_`. Every action needs a `JACK_DOC_<action>="one line"` and a `JACK_USAGE_<action>="args"` assignment. Use an empty usage for actions without arguments. Error messages should call `jack_usage <theme> <action>` instead of repeating the string. Add `JACK_ASK_<action>="no"` to stop the tuin menu from prompting for optional arguments of that action. Required arguments with a `_<theme>_pick_<action>` helper open a filterable list instead of a text prompt. Values must not contain double quotes. Tests fail when a doc or usage is missing. Nothing else needs editing.
 
+### Machine interface
+
+`jack __meta` prints every visible theme and action as JSON, with docs, usage and parsed arguments. `confirm` means the action takes `-y`. `jack __pick <theme> <action>` prints picker candidates, one per line, value first. Front ends can build their UI from these two commands, so a new theme shows up there without changes.
+
+With `JACK_FORMAT=json`, actions print one JSON block per line instead of text: `heading`, `text`, `note`, `kv` with an optional `ok`, `warn` or `bad` tone, `table` with its columns, and `row`. Write output with `jack_heading`, `jack_para`, `jack_note`, `jack_kv`, `jack_table`, `jack_row` and `jack_gap` instead of `printf`, and the same code prints aligned text in a terminal and blocks for a front end. Lines that aren't blocks are plain log output.
+
 ## Test
 
 ```bash
-brew install bats-core
+brew install bats-core jq
 bats tests/
 ```
+
+## Release
+
+1. Set `JACK_VERSION` in `lib/core.sh` and date the matching `CHANGELOG.md` section, replacing `Unreleased`.
+2. Merge to `main`, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+
+The release workflow checks the tag matches `jack --version`, runs the tests and publishes the CHANGELOG section as the GitHub release.
