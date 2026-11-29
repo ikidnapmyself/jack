@@ -42,9 +42,9 @@ port_list() {
     return 1
   fi
 
-  printf '%-6s %-7s %-12s %s\n' PORT PID USER COMMAND
+  jack_table PORT:6 PID:7 USER:12 COMMAND
   while read -r port pid user; do
-    printf '%-6s %-7s %-12s %s\n' "$port" "$pid" "$user" "$(_port_cmdline "$pid")"
+    jack_row "$port" "$pid" "$user" "$(_port_cmdline "$pid")"
   done <<< "$rows"
 }
 

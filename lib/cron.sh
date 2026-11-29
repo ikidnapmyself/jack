@@ -226,26 +226,28 @@ cron_list() {
     return 1
   fi
 
-  printf '%-3s %-15s %-22s %s\n' '#' SCHEDULE NEXT COMMAND
+  jack_table '#:3' SCHEDULE:15 NEXT:22 COMMAND
   while IFS=$'\t' read -r sched cmd; do
     n=$((n + 1))
     if [ "$sched" = "@reboot" ]; then
-      printf '%-3s %-15s %-22s %s\n' "$n" "@reboot" "at boot" "$cmd"
+      jack_row "$n" "@reboot" "at boot" "$cmd"
       continue
     fi
     if ! next="$(_cron_next "$sched" "$count")"; then
-      printf '%-3s %-15s %-22s %s\n' "$n" "${sched// /_}" "${RED}invalid schedule${RESET}" "$cmd"
+      jack_row "$n" "${sched// /_}" "${RED}invalid schedule${RESET}" "$cmd"
       continue
     fi
     if [ -z "$next" ]; then
-      printf '%-3s %-15s %-22s %s\n' "$n" "${sched// /_}" "never" "$cmd"
+      jack_row "$n" "${sched// /_}" "never" "$cmd"
       continue
     fi
     first=1
     while IFS= read -r line; do
       if [ "$first" -eq 1 ]; then
-        printf '%-3s %-15s %-22s %s\n' "$n" "${sched// /_}" "$line" "$cmd"
+        jack_row "$n" "${sched// /_}" "$line" "$cmd"
         first=0
+      elif jack_json; then
+        jack_row "" "" "$line" ""
       else
         printf '%-3s %-15s %s\n' '' '' "$line"
       fi

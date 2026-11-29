@@ -17,8 +17,16 @@ cheat_list() {
   fi
   for theme in $(jack_themes); do
     [ -z "$only" ] || [ "$only" = "$theme" ] || continue
-    if jack_theme_visible "$theme"; then echo "$theme"; else echo "$theme (Disabled)"; fi
-    jack_print_actions "$theme"
+    if jack_theme_visible "$theme"; then jack_heading "$theme"; else jack_heading "$theme (Disabled)"; fi
+    if jack_json; then
+      local act
+      jack_table ACTION DESCRIPTION
+      for act in $(jack_actions "$theme"); do
+        jack_row "$(printf %s "$act" | tr _ -)" "$(jack_meta "$theme" DOC "$act")"
+      done
+    else
+      jack_print_actions "$theme"
+    fi
   done
 }
 
@@ -29,21 +37,17 @@ _cheat_check_theme() {
   [ "$1" != core ] && [ -f "$JACK_ROOT/lib/$1.sh" ] || die_usage "unknown theme: $1"
 }
 
-_cheat_wrap() {
-  printf '%s\n' "$2" | fold -s -w 76 | sed "s/^/$1/"
-}
-
 _cheat_theme_text() {
-  printf '%s: %s\n' "$1" "$(jack_desc "$1")"
-  _cheat_wrap '' "$(jack_about "$1")"
+  jack_heading "$1: $(jack_desc "$1")"
+  jack_para '' "$(jack_about "$1")"
 }
 
 _cheat_action_text() {
   local theme="$1" act
   act="$(printf %s "$2" | tr - _)"
-  printf '%s\n' "$(jack_usage "$theme" "$act")"
-  _cheat_wrap '  ' "$(jack_meta "$theme" DOC "$act")"
-  _cheat_wrap '  ' "$(jack_meta "$theme" INFO "$act")"
+  jack_heading "$(jack_usage "$theme" "$act")"
+  jack_para '  ' "$(jack_meta "$theme" DOC "$act")"
+  jack_para '  ' "$(jack_meta "$theme" INFO "$act")"
 }
 
 _cheat_browse() {
@@ -82,7 +86,7 @@ cheat_explain() {
     fi
     for theme in $(jack_visible_themes); do
       _cheat_theme_text "$theme"
-      echo
+      jack_gap
     done
     return 0
   fi
@@ -91,7 +95,7 @@ cheat_explain() {
   if [ -z "$act" ]; then
     _cheat_theme_text "$theme"
     for a in $(jack_actions "$theme"); do
-      echo
+      jack_gap
       _cheat_action_text "$theme" "$a"
     done
     return 0

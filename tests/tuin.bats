@@ -25,6 +25,14 @@ STUB
   [ "$JACK_TUIN_ON" -eq 0 ]
 }
 
+@test "JACK_NO_TUIN keeps tuin unloaded even when it is on" {
+  echo on > "$JACK_CONFIG_DIR/tuin"
+  JACK_NO_TUIN=1
+  . "$JACK_ROOT/lib/core.sh"
+  [ "$JACK_TUIN_ON" -eq 0 ]
+  ! declare -F tuin_confirm >/dev/null
+}
+
 @test "tuin stays unloaded when the vendored file is missing" {
   echo on > "$JACK_CONFIG_DIR/tuin"
   rm "$JACK_TUIN_FILE"

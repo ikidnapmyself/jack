@@ -73,42 +73,42 @@ _mem_swap_users() {
 
 mem_swap() {
   [ $# -eq 0 ] || die_usage "usage: $(jack_usage mem swap)"
-  local total avail stotal sused spct apct verdict stats
+  local total avail stotal sused spct apct verdict tone stats
   stats="$(_mem_stats)" || return 1
   read -r total avail stotal sused <<< "$stats"
   spct="$(_mem_pct "$sused" "$stotal")"
   apct="$(_mem_pct "$avail" "$total")"
 
   if [ "$apct" -lt 10 ]; then
-    verdict="${RED}under pressure${RESET}"
+    verdict="under pressure" tone=bad
   elif [ "$spct" -ge 50 ]; then
-    verdict="${YELLOW}busy${RESET}"
+    verdict="busy" tone=warn
   else
-    verdict="${GREEN}ok${RESET}"
+    verdict="ok" tone=ok
   fi
 
   if [ "$stotal" -le 0 ]; then
-    printf '%-8s %s\n' Swap "none configured"
+    jack_kv Swap:8 "none configured"
   else
-    printf '%-8s %s used of %s (%s%%)\n' Swap "$(_mem_human "$sused")" "$(_mem_human "$stotal")" "$spct"
+    jack_kv Swap:8 "$(_mem_human "$sused") used of $(_mem_human "$stotal") ($spct%)"
   fi
-  printf '%-8s %s available of %s (%s%%)\n' RAM "$(_mem_human "$avail")" "$(_mem_human "$total")" "$apct"
-  printf '%-8s %s\n' Verdict "$verdict"
+  jack_kv RAM:8 "$(_mem_human "$avail") available of $(_mem_human "$total") ($apct%)"
+  jack_kv Verdict:8 "$verdict" "$tone"
 
   [ "$sused" -gt 0 ] || return 0
   if [ "$(_mem_os)" = Linux ]; then
     local users size pid name
     users="$(_mem_swap_users)"
     [ -z "$users" ] || {
-      echo
-      printf '%-8s %-8s %s\n' SWAP PID COMMAND
+      jack_gap
+      jack_table SWAP:8 PID:8 COMMAND
       while read -r size pid name; do
-        printf '%-8s %-8s %s\n' "$(_mem_human "$size")" "$pid" "$name"
+        jack_row "$(_mem_human "$size")" "$pid" "$name"
       done <<< "$users"
     }
   else
-    echo
-    echo "per-program swap is not exposed on macOS, try: jack mem top"
+    jack_gap
+    jack_note "per-program swap is not exposed on macOS, try: jack mem top"
   fi
 }
 
@@ -118,9 +118,9 @@ mem_usage() {
   stats="$(_mem_stats)" || return 1
   read -r total avail stotal sused <<< "$stats"
   used=$((total - avail))
-  printf '%-10s %s\n' Total "$(_mem_human "$total")"
-  printf '%-10s %s (%s%%)\n' Used "$(_mem_human "$used")" "$(_mem_pct "$used" "$total")"
-  printf '%-10s %s (%s%%)\n' Available "$(_mem_human "$avail")" "$(_mem_pct "$avail" "$total")"
+  jack_kv Total:10 "$(_mem_human "$total")"
+  jack_kv Used:10 "$(_mem_human "$used") ($(_mem_pct "$used" "$total")%)"
+  jack_kv Available:10 "$(_mem_human "$avail") ($(_mem_pct "$avail" "$total")%)"
 }
 
 mem_top() {
@@ -135,8 +135,8 @@ mem_top() {
     count="$1"
   fi
   rows="$(ps -Ao rss=,pid=,comm= | sort -rn | head -n "$count")"
-  printf '%-8s %-8s %s\n' RSS PID COMMAND
+  jack_table RSS:8 PID:8 COMMAND
   while read -r rss pid cmd; do
-    printf '%-8s %-8s %s\n' "$(_mem_human "$rss")" "$pid" "${cmd##*/}"
+    jack_row "$(_mem_human "$rss")" "$pid" "${cmd##*/}"
   done <<< "$rows"
 }

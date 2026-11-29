@@ -163,6 +163,23 @@ main() {
     return 0
   fi
 
+  if [ "$theme" = __meta ]; then
+    jack_json_meta
+    return 0
+  fi
+
+  if [ "$theme" = __pick ]; then
+    theme="${2:-}" action="${3:-}"
+    case "$theme" in ''|core|*[!a-z]*) die_usage "usage: jack __pick <theme> <action>" ;; esac
+    case "$action" in ''|*[!a-z_-]*) die_usage "usage: jack __pick <theme> <action>" ;; esac
+    [ -f "$JACK_ROOT/lib/$theme.sh" ] || die_usage "unknown theme: $theme"
+    . "$JACK_ROOT/lib/$theme.sh"
+    fn="_${theme}_pick_$(printf %s "$action" | tr - _)"
+    declare -F "$fn" >/dev/null || die_usage "no picker for: $theme $action"
+    "$fn"
+    return 0
+  fi
+
   if [ "$theme" = --version ]; then
     echo "jack $JACK_VERSION"
     return 0
