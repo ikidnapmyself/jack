@@ -32,6 +32,12 @@ JACK_DOC_cargo="Autoclean the cargo cache, installs cargo-cache if missing"
 JACK_USAGE_gradle="[-y]"
 JACK_USAGE_maven="[-y]"
 JACK_USAGE_cargo="[-y]"
+JACK_DOC_playwright="Delete the Playwright browser downloads, honors PLAYWRIGHT_BROWSERS_PATH"
+JACK_DOC_cypress="Delete the Cypress binary cache, honors CYPRESS_CACHE_FOLDER"
+JACK_DOC_puppeteer="Delete the Puppeteer browser downloads, honors PUPPETEER_CACHE_DIR"
+JACK_USAGE_playwright="[-y]"
+JACK_USAGE_cypress="[-y]"
+JACK_USAGE_puppeteer="[-y]"
 JACK_DOC_list="Show every clean action and whether it can run on this machine"
 JACK_USAGE_list=""
 JACK_DOC_all="Run every available clean action except gradle, maven and cargo"
@@ -52,6 +58,9 @@ JACK_INFO_snap="Removes old, disabled snap revisions. Active versions stay, but 
 JACK_INFO_gradle="Stops the Gradle daemon and deletes the Gradle caches. The next build downloads dependencies again. Asks first. Not part of clean all."
 JACK_INFO_maven="Deletes SNAPSHOT artifacts in the local Maven repository that have not been used for 90 days. Release artifacts stay. Asks first. Not part of clean all."
 JACK_INFO_cargo="Trims Rust's cargo cache of old crate sources and registry data using cargo-cache, which it installs if missing. Asks first. Not part of clean all."
+JACK_INFO_playwright="Deletes the Chromium, Firefox and WebKit builds Playwright downloaded, often several gigabytes across old versions. Tests fail until you run npx playwright install again. Asks first."
+JACK_INFO_cypress="Deletes every Cypress app binary in the cache, one per version you ever installed. Run npx cypress install before the next test run. Asks first."
+JACK_INFO_puppeteer="Deletes the Chrome builds Puppeteer downloaded. They come back with npx puppeteer browsers install or a fresh npm install. Asks first."
 JACK_INFO_list="Shows every clean action and whether it can run on this machine. Read-only."
 JACK_INFO_all="Runs every available clean action except gradle, maven and cargo. Actions that need root are skipped and their sudo command is printed. -y skips the confirmations."
 
@@ -74,6 +83,7 @@ _clean_available() {
   case "$1" in
     xcode) [ "$os" = Darwin ] && [ -d "${HOME:?}/Library/Developer/Xcode/DerivedData" ] ;;
     maven) [ -d "${HOME:?}/.m2/repository" ] ;;
+    playwright|cypress|puppeteer) [ -d "$(_clean_browser_dir "$1")" ] ;;
     brew) [ "$os" = Darwin ] && command -v brew >/dev/null 2>&1 ;;
     apt|snap) [ "$os" = Linux ] && command -v "$1" >/dev/null 2>&1 ;;
     docker) command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 ;;
@@ -193,6 +203,49 @@ clean_maven() {
   done
 }
 
+_clean_user_cache() {
+  if [ "${JACK_UNAME:-$(uname -s)}" = Darwin ]; then
+    printf '%s/Library/Caches\n' "${HOME:?}"
+  else
+    printf '%s\n' "${XDG_CACHE_HOME:-${HOME:?}/.cache}"
+  fi
+}
+
+_clean_browser_dir() {
+  case "$1" in
+    playwright)
+      if [ -n "${PLAYWRIGHT_BROWSERS_PATH:-}" ] && [ "$PLAYWRIGHT_BROWSERS_PATH" != 0 ]; then
+        printf '%s\n' "$PLAYWRIGHT_BROWSERS_PATH"
+      else
+        printf '%s/ms-playwright\n' "$(_clean_user_cache)"
+      fi
+      ;;
+    cypress) printf '%s\n' "${CYPRESS_CACHE_FOLDER:-$(_clean_user_cache)/Cypress}" ;;
+    puppeteer) printf '%s\n' "${PUPPETEER_CACHE_DIR:-${HOME:?}/.cache/puppeteer}" ;;
+  esac
+}
+
+_clean_browser_cache() {
+  local name="$1" dir size
+  shift
+  parse_yes_only "$(jack_usage clean "$name")" "$@"
+  dir="$(_clean_browser_dir "$name")"
+  case "$dir" in
+    ''|/|"${HOME:?}"|"$HOME/") die "refusing to delete $dir, check the $name cache setting" ;;
+  esac
+  if [ ! -d "$dir" ]; then
+    echo "nothing to remove"
+    return 0
+  fi
+  size="$(du -sh "$dir" 2>/dev/null | cut -f1)"
+  confirm_unless_yes "Delete $dir${size:+ ($size)}?" "$ASSUME_YES" || return 1
+  rm -rf -- "$dir"
+}
+
+clean_playwright() { _clean_browser_cache playwright "$@"; }
+clean_cypress() { _clean_browser_cache cypress "$@"; }
+clean_puppeteer() { _clean_browser_cache puppeteer "$@"; }
+
 clean_cargo() {
   parse_yes_only "$(jack_usage clean cargo)" "$@"
   require_cmd cargo
@@ -204,13 +257,13 @@ clean_cargo() {
 clean_list() {
   [ $# -eq 0 ] || die_usage "usage: $(jack_usage clean list)"
   local act ok
-  echo "READY means the tool is installed and the action applies to this OS."
-  echo
-  printf '%-10s %-6s %s\n' ACTION READY DESCRIPTION
+  jack_note "READY means the tool is installed and the action applies to this OS."
+  jack_gap
+  jack_table ACTION:10 READY:6 DESCRIPTION
   for act in $(jack_actions clean); do
     case "$act" in list|all) continue ;; esac
     if _clean_available "$act"; then ok=yes; else ok=no; fi
-    printf '%-10s %-6s %s\n' "$act" "$ok" "$(jack_meta clean DOC "$act")"
+    jack_row "$act" "$ok" "$(jack_meta clean DOC "$act")"
   done
 }
 
@@ -237,7 +290,7 @@ clean_all() {
   for act in $todo; do
     echo "==> $act"
     args=""
-    case "$act" in xcode|snap|docker) args="-y" ;; esac
+    case "$act" in xcode|snap|docker|playwright|cypress|puppeteer) args="-y" ;; esac
     ( "clean_$act" $args ) || failed="$failed $act"
   done
   if [ -n "$failed" ]; then

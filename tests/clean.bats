@@ -494,3 +494,109 @@ fi'
   [[ "$output" == *"skip docker, not available"* ]]
   not_logged_like "^docker system"
 }
+
+@test "playwright deletes the macOS browser cache with -y" {
+  export JACK_UNAME=Darwin
+  mkdir -p "$HOME/Library/Caches/ms-playwright/chromium-1200"
+  run "$JACK" clean playwright -y
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/Library/Caches/ms-playwright" ]
+}
+
+@test "playwright uses XDG_CACHE_HOME on Linux" {
+  export JACK_UNAME=Linux XDG_CACHE_HOME="$BATS_TEST_TMPDIR/xdg"
+  mkdir -p "$XDG_CACHE_HOME/ms-playwright/firefox-1500" "$HOME/.cache/ms-playwright"
+  run "$JACK" clean playwright -y
+  [ "$status" -eq 0 ]
+  [ ! -e "$XDG_CACHE_HOME/ms-playwright" ]
+  [ -d "$HOME/.cache/ms-playwright" ]
+}
+
+@test "playwright honors PLAYWRIGHT_BROWSERS_PATH" {
+  export JACK_UNAME=Linux PLAYWRIGHT_BROWSERS_PATH="$BATS_TEST_TMPDIR/pw"
+  mkdir -p "$PLAYWRIGHT_BROWSERS_PATH/webkit-2100" "$HOME/.cache/ms-playwright"
+  run "$JACK" clean playwright -y
+  [ "$status" -eq 0 ]
+  [ ! -e "$PLAYWRIGHT_BROWSERS_PATH" ]
+  [ -d "$HOME/.cache/ms-playwright" ]
+}
+
+@test "playwright ignores PLAYWRIGHT_BROWSERS_PATH=0" {
+  export JACK_UNAME=Linux PLAYWRIGHT_BROWSERS_PATH=0
+  mkdir -p "$HOME/.cache/ms-playwright/chromium-1200"
+  run "$JACK" clean playwright -y
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.cache/ms-playwright" ]
+}
+
+@test "playwright shows the size and keeps the cache when declined" {
+  export JACK_UNAME=Darwin
+  mkdir -p "$HOME/Library/Caches/ms-playwright/chromium-1200"
+  run "$JACK" clean playwright <<< "n"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"ms-playwright ("*")?"* ]] || false
+  [ -d "$HOME/Library/Caches/ms-playwright/chromium-1200" ]
+}
+
+@test "cypress deletes the cache and honors CYPRESS_CACHE_FOLDER" {
+  export JACK_UNAME=Darwin
+  mkdir -p "$HOME/Library/Caches/Cypress/13.6.0"
+  run "$JACK" clean cypress -y
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/Library/Caches/Cypress" ]
+  export CYPRESS_CACHE_FOLDER="$BATS_TEST_TMPDIR/cy"
+  mkdir -p "$CYPRESS_CACHE_FOLDER/13.6.0"
+  run "$JACK" clean cypress -y
+  [ "$status" -eq 0 ]
+  [ ! -e "$CYPRESS_CACHE_FOLDER" ]
+}
+
+@test "puppeteer deletes ~/.cache/puppeteer on macOS too" {
+  export JACK_UNAME=Darwin
+  mkdir -p "$HOME/.cache/puppeteer/chrome"
+  run "$JACK" clean puppeteer -y
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.cache/puppeteer" ]
+}
+
+@test "browser caches with nothing downloaded have nothing to remove" {
+  export JACK_UNAME=Linux
+  for act in playwright cypress puppeteer; do
+    run "$JACK" clean "$act" -y
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"nothing to remove"* ]] || false
+  done
+}
+
+@test "browser caches refuse to delete HOME" {
+  export JACK_UNAME=Linux CYPRESS_CACHE_FOLDER="$HOME"
+  run "$JACK" clean cypress -y
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"refusing to delete"* ]] || false
+  [ -d "$HOME" ]
+}
+
+@test "browser caches reject unknown arguments" {
+  run "$JACK" clean playwright --force
+  [ "$status" -eq 2 ]
+}
+
+@test "list marks playwright available when its cache exists" {
+  export JACK_UNAME=Darwin
+  mkdir -p "$HOME/Library/Caches/ms-playwright"
+  run "$JACK" clean list
+  [[ "$output" =~ playwright[[:space:]]+yes ]] || false
+  [[ "$output" =~ cypress[[:space:]]+no ]] || false
+}
+
+@test "all deletes browser caches without asking each one" {
+  export JACK_UNAME=Darwin
+  isolate_path
+  stub_cmd pip ''
+  mkdir -p "$HOME/Library/Caches/ms-playwright/c" "$HOME/Library/Caches/Cypress/1" "$HOME/.cache/puppeteer/c"
+  run "$JACK" clean all -y
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/Library/Caches/ms-playwright" ]
+  [ ! -e "$HOME/Library/Caches/Cypress" ]
+  [ ! -e "$HOME/.cache/puppeteer" ]
+}
