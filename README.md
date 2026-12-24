@@ -83,6 +83,8 @@ Tell me I can turn on the optional tuin UI later with `jack tuin enable`.
 jack                    # list themes
 jack port               # list actions with descriptions
 jack port list [port]
+jack port exposed [port] # which ports listen beyond this machine, no sudo
+jack port probe <host> <port> # check a port from outside, run it off the server
 jack port kill <port> [-y]
 jack clean list         # which cleanups can run on this machine
 jack clean pip          # purge one cache

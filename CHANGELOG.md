@@ -8,7 +8,7 @@ First release.
 
 ### Themes
 
-- `port`: list TCP listeners and kill whatever holds a port, SIGTERM then SIGKILL.
+- `port`: list TCP listeners and kill whatever holds a port, SIGTERM then SIGKILL. `port exposed` shows which ports listen beyond this machine, including the ones Docker publishes, and `port probe` tests a port from outside. Neither needs sudo.
 - `docker`: stop, remove and prune containers, list and restart compose services. Supports the compose v2 plugin.
 - `clean`: purge pip, yarn, pnpm, uv, composer, go, npm, docker, brew, xcode, apt, journal, snap, gradle, maven and cargo caches, plus the browsers Playwright, Cypress and Puppeteer download. `clean list` shows which can run here, `clean all` runs the safe ones.
 - `cron`: crontab jobs with next run times, and their log files.
